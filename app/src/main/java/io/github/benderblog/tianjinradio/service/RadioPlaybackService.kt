@@ -1,0 +1,327 @@
+package io.github.benderblog.tianjinradio.service
+
+import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Bundle
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.annotation.StringRes
+import androidx.core.net.toUri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.Builder
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import io.github.benderblog.tianjinradio.R
+import io.github.benderblog.tianjinradio.model.RadioStation
+import io.github.benderblog.tianjinradio.model.tianjinRadioStations
+import io.github.benderblog.tianjinradio.repository.RadioApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
+
+@OptIn(UnstableApi::class)
+class RadioPlaybackService : MediaSessionService() {
+    companion object {
+        const val SELECT_STATION = "io.github.benderblog.tianjinradio.SELECT_STATION"
+        const val STATION_ID = "station_id"
+        const val STATUS = "status"
+        const val ERROR = "error"
+        const val OFFLINE = "offline"
+        const val FETCHING = "fetching"
+        const val BUFFERING = "buffering"
+        const val PLAYING = "playing"
+        const val PAUSED = "paused"
+        const val FAILED = "failed"
+    }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val api = RadioApi()
+    private val selectCommand = SessionCommand(SELECT_STATION, Bundle.EMPTY)
+    private lateinit var player: ExoPlayer
+    private var mediaSession: MediaSession? = null
+    private var currentStation: RadioStation = tianjinRadioStations.first()
+    private var requestJob: Job? = null
+    private var watchdogJob: Job? = null
+    private var retryCount = 0
+    private var generation = 0L
+    private var wantsPlayback = false
+    private var changingPlayer = false
+    private var offline = false
+    private var status = PAUSED
+    @StringRes private var message: Int? = null
+    private lateinit var connectivity: ConnectivityManager
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            serviceScope.launch {
+                val wasOffline = offline
+                offline = false
+                if (wasOffline && status == PAUSED) message = null
+                publishState()
+            }
+        }
+
+        override fun onLost(network: Network) {
+            serviceScope.launch {
+                if (connectivity.activeNetwork != null) return@launch
+                offline = true
+                wantsPlayback = false
+                cancelAttempt()
+                player.pause()
+                status = PAUSED
+                message = R.string.network_disconnected_resume
+                publishState()
+            }
+        }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (changingPlayer) return
+            wantsPlayback = playWhenReady
+            if (!playWhenReady) {
+                cancelAttempt()
+                status = PAUSED
+                publishState()
+            } else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST &&
+                 !offline
+            ) {
+                message = null
+                if (player.currentMediaItem == null || player.playerError != null) {
+                    retryCount = 0
+                    launchAttempt(0)
+                } else {
+                    startWatchdog(generation)
+                }
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_BUFFERING && wantsPlayback) {
+                status = BUFFERING
+                publishState()
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) {
+                watchdogJob?.cancel()
+                watchdogJob = null
+                retryCount = 0
+                status = PLAYING
+                message = null
+                publishState()
+            }
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                watchdogJob?.cancel()
+                watchdogJob = null
+            } else if (wantsPlayback && !player.isPlaying && player.currentMediaItem != null) {
+                startWatchdog(generation)
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (wantsPlayback && requestJob?.isActive != true) {
+                Log.w("RadioPlayback", "Playback failed", error)
+                handleFailure(R.string.playback_failed)
+            }
+        }
+    }
+
+    private val sessionCallback = object : MediaSession.Callback {
+        override fun onConnectAsync(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.ConnectionResult> {
+            val builder = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+            if (controller.packageName == packageName) {
+                val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    .buildUpon().add(selectCommand).build()
+                builder.setAvailableSessionCommands(commands)
+            }
+            return Futures.immediateFuture(builder.build())
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (controller.packageName != packageName || customCommand.customAction != SELECT_STATION) {
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
+            val station = tianjinRadioStations.firstOrNull { it.channelId == args.getString(STATION_ID) }
+                ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+            selectStation(station)
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        player = ExoPlayer.Builder(this).build().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                true,
+            )
+            addListener(playerListener)
+        }
+        mediaSession = Builder(this, player).setCallback(sessionCallback).build()
+        connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        offline = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
+        connectivity.registerDefaultNetworkCallback(networkCallback)
+        publishState()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+
+    private fun selectStation(station: RadioStation) {
+        cancelAttempt()
+        currentStation = station
+        retryCount = 0
+        message = null
+        wantsPlayback = !offline
+        changingPlayer = true
+        player.stop()
+        player.clearMediaItems()
+        player.playWhenReady = wantsPlayback
+        changingPlayer = false
+        if (offline) {
+            status = PAUSED
+            message = R.string.network_unavailable_resume
+            publishState()
+        } else {
+            launchAttempt(0)
+        }
+    }
+
+    private fun cancelAttempt() {
+        generation++
+        requestJob?.cancel()
+        requestJob = null
+        watchdogJob?.cancel()
+        watchdogJob = null
+    }
+
+    private fun launchAttempt(delayMillis: Long) {
+        val station = currentStation
+        val attempt = ++generation
+        requestJob?.cancel()
+        watchdogJob?.cancel()
+        status = FETCHING
+        publishState()
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
+            if (delayMillis > 0) delay(delayMillis.milliseconds)
+            val result = api.fetchPlayUrl(station)
+            if (attempt != generation || !wantsPlayback || offline) return@launch
+            result.fold(
+                onSuccess = { url ->
+                    val metadata = MediaMetadata.Builder().setTitle(stationName(station))
+                        .setArtworkUri(station.iconUrl.toUri()).build()
+                    val item = MediaItem.Builder().setMediaId(station.channelId).setUri(url)
+                        .setMimeType(MimeTypes.APPLICATION_M3U8).setMediaMetadata(metadata).build()
+                    changingPlayer = true
+                    player.setMediaItem(item)
+                    player.prepare()
+                    player.playWhenReady = true
+                    changingPlayer = false
+                    startWatchdog(attempt)
+                },
+                onFailure = {
+                    Log.w("RadioPlayback", "Failed to get playback URL", it)
+                    handleFailure(R.string.fetch_play_url_failed)
+                },
+            )
+        }
+        requestJob = job
+        job.start()
+    }
+
+    private fun startWatchdog(attempt: Long) {
+        watchdogJob?.cancel()
+        watchdogJob = serviceScope.launch {
+            delay(8_000.milliseconds)
+            if (attempt == generation && wantsPlayback && !player.isPlaying &&
+                player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+            ) handleFailure(R.string.playback_start_timeout)
+        }
+    }
+
+    private fun handleFailure(@StringRes reason: Int) {
+        if (!wantsPlayback || offline) return
+        cancelAttempt()
+        if (retryCount >= 2) {
+            wantsPlayback = false
+            changingPlayer = true
+            player.pause()
+            changingPlayer = false
+            status = FAILED
+            message = reason
+            publishState()
+            return
+        }
+        retryCount++
+        message = reason
+        launchAttempt(1_000)
+    }
+
+    private fun publishState() {
+        mediaSession?.sessionExtras = Bundle().apply {
+            putString(STATION_ID, currentStation.channelId)
+            putString(STATUS, status)
+            putInt(ERROR, message ?: 0)
+            putBoolean(OFFLINE, offline)
+        }
+    }
+
+    private fun stationName(station: RadioStation): String =
+        if (station.nameResId == 0) station.name else getString(station.nameResId)
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val station = currentStation
+        val item = player.currentMediaItem ?: return
+        val index = player.currentMediaItemIndex
+        if (index == C.INDEX_UNSET || item.mediaId != station.channelId) return
+        val metadata = item.mediaMetadata.buildUpon().setTitle(stationName(station)).build()
+        player.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
+    }
+
+    override fun onDestroy() {
+        cancelAttempt()
+        serviceScope.cancel()
+        connectivity.unregisterNetworkCallback(networkCallback)
+        player.removeListener(playerListener)
+        player.release()
+        mediaSession?.release()
+        mediaSession = null
+        super.onDestroy()
+    }
+}

@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">TianjinRadio</string>
+    <string name="screen_title">Tianjin Radio</string>
+    <string name="about_title">About this app</string>
+    <string name="about_description">A third-party player for Tianjin Radio\n\nby BenderBlog Rodriguez 2026-12-05\n\nThis is an unofficial app!\n\nDeepSeek was used to reverse-engineer the Jinyun app. I wrote the UI and networking code; GPT wrote the ViewModel logic.</string>
+    <string name="confirm">OK</string>
+    <string name="view_on_github">View on GitHub</string>
+    <string name="select_station">Select a station</string>
+    <string name="network_disconnected">No network connection</string>
+    <string name="network_disconnected_resume">Network disconnected. Resume playback when it is available.</string>
+    <string name="network_unavailable_resume">No network connection. Resume playback when it is available.</string>
+    <string name="fetching_play_url">Getting playback URL…</string>
+    <string name="buffering">Buffering…</string>
+    <string name="playback_failed">Playback failed</string>
+    <string name="fetch_play_url_failed">Could not get the playback URL</string>
+    <string name="playback_start_timeout">Playback timed out</string>
+    <string name="connection_failed">Could not connect to the playback service</string>
+    <string name="previous_station">Previous station</string>
+    <string name="next_station">Next station</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="station_xiangsheng">Xiangsheng Radio</string>
+    <string name="station_news">News Radio</string>
+    <string name="station_traffic">Traffic Radio</string>
+    <string name="station_economy">Economy Radio</string>
+    <string name="station_life">Life Radio</string>
+    <string name="station_entertainment">Entertainment Radio</string>
+    <string name="station_music">Nice Radio (Music)</string>
+    <string name="station_novel">Novel Radio</string>
+    <string name="station_driving">Music for Driving</string>
+    <string name="station_classical">Oldies Radio</string>
+    <string name="station_tv_news">Tianjin TV News (Audio)</string>
+    <string name="station_beijing_tianjin_hebei">Beijing-Tianjin-Hebei Radio</string>
+</resources>
