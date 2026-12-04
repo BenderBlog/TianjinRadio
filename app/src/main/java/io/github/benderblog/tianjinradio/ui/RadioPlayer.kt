@@ -38,7 +38,7 @@ fun RadioPlayer(
             contentDescription = stationName,
             modifier = Modifier.size(200.dp).clip(RoundedCornerShape(48.dp)),
         )
-        Text(stationName ?: stringResource(R.string.select_station), modifier = Modifier.padding(vertical = 16.dp))
+        Text(stationName, modifier = Modifier.padding(vertical = 16.dp))
         when {
             state.offline -> Text(stringResource(R.string.network_disconnected))
             state.status == RadioPlaybackService.FETCHING -> Text(stringResource(R.string.fetching_play_url))
