@@ -28,6 +28,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.benderblog.tianjinradio.R
 import io.github.benderblog.tianjinradio.model.RadioStation
+import io.github.benderblog.tianjinradio.model.Program
 import io.github.benderblog.tianjinradio.model.tianjinRadioStations
 import io.github.benderblog.tianjinradio.repository.RadioApi
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(UnstableApi::class)
@@ -48,6 +54,7 @@ class RadioPlaybackService : MediaSessionService() {
         const val STATUS = "status"
         const val ERROR = "error"
         const val OFFLINE = "offline"
+        const val PROGRAM = "program"
         const val FETCHING = "fetching"
         const val BUFFERING = "buffering"
         const val PLAYING = "playing"
@@ -63,6 +70,9 @@ class RadioPlaybackService : MediaSessionService() {
     private var currentStation: RadioStation = tianjinRadioStations.first()
     private var requestJob: Job? = null
     private var watchdogJob: Job? = null
+    private var programJob: Job? = null
+    private var programBoundaryJob: Job? = null
+    private var currentProgram: Program? = null
     private var retryCount = 0
     private var generation = 0L
     private var wantsPlayback = false
@@ -198,6 +208,7 @@ class RadioPlaybackService : MediaSessionService() {
         offline = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
         connectivity.registerDefaultNetworkCallback(networkCallback)
         publishState()
+        startProgramUpdates()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -205,6 +216,8 @@ class RadioPlaybackService : MediaSessionService() {
     private fun selectStation(station: RadioStation) {
         cancelAttempt()
         currentStation = station
+        currentProgram = null
+        startProgramUpdates()
         retryCount = 0
         message = null
         wantsPlayback = !offline
@@ -298,6 +311,51 @@ class RadioPlaybackService : MediaSessionService() {
             putString(STATUS, status)
             putInt(ERROR, message ?: 0)
             putBoolean(OFFLINE, offline)
+            putString(PROGRAM, currentProgram?.text)
+        }
+    }
+
+    private fun startProgramUpdates() {
+        programJob?.cancel()
+        programBoundaryJob?.cancel()
+        val station = currentStation
+        scheduleProgramBoundary()
+        programJob = serviceScope.launch {
+            while (true) {
+                val date = LocalDate.now()
+                val result = api.fetchCurrentProgram(station, date)
+                if (station.channelId != currentStation.channelId) return@launch
+                if (date != LocalDate.now()) {
+                    currentProgram = null
+                    publishState()
+                    startProgramUpdates()
+                    return@launch
+                }
+                result.onFailure { Log.w("RadioPlayback", "Failed to get current program", it) }
+                currentProgram = result.getOrNull()
+                publishState()
+                scheduleProgramBoundary()
+                delay(60_000.milliseconds)
+            }
+        }
+    }
+
+    private fun scheduleProgramBoundary() {
+        programBoundaryJob?.cancel()
+        val zone = ZoneId.systemDefault()
+        val now = java.time.ZonedDateTime.now(zone)
+        val midnight = now.toLocalDate().plusDays(1).atStartOfDay(zone)
+        val programEnd = currentProgram?.let {
+            LocalDateTime.parse(it.endTime, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                .atZone(zone)
+        }
+        val boundary = if (programEnd != null && programEnd.isBefore(midnight)) programEnd else midnight
+        val waitMillis = Duration.between(now, boundary).toMillis().coerceAtLeast(1)
+        programBoundaryJob = serviceScope.launch {
+            delay(waitMillis.milliseconds)
+            currentProgram = null
+            publishState()
+            startProgramUpdates()
         }
     }
 
@@ -316,6 +374,8 @@ class RadioPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         cancelAttempt()
+        programJob?.cancel()
+        programBoundaryJob?.cancel()
         serviceScope.cancel()
         connectivity.unregisterNetworkCallback(networkCallback)
         player.removeListener(playerListener)

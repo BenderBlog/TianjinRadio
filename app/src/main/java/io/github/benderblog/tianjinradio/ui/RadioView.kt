@@ -38,7 +38,7 @@ fun RadioView(viewModel: RadioStateViewModel) {
         Column(modifier = Modifier.padding(paddingValues), horizontalAlignment = Alignment.CenterHorizontally) {
             RadioPlayer(state, viewModel::togglePlayback,
                 { viewModel.selectAdjacent(-1) }, { viewModel.selectAdjacent(1) })
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
             RadioList(viewModel::selectStation)
         }
     }

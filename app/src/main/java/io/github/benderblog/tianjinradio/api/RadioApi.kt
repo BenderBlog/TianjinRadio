@@ -1,10 +1,14 @@
 package io.github.benderblog.tianjinradio.repository
 
 import io.github.benderblog.tianjinradio.model.RadioStation
+import io.github.benderblog.tianjinradio.model.Program
+import io.github.benderblog.tianjinradio.model.ProgramResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.post
+import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.parameters
 import io.ktor.util.appendIfNameAbsent
@@ -15,6 +19,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
 import java.time.format.DateTimeFormatter
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeParseException
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.cancellation.CancellationException
@@ -43,6 +50,36 @@ class RadioApi() {
             }
         }
         private val TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+        private val programJson = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            coerceInputValues = true
+        }
+    }
+
+    suspend fun fetchCurrentProgram(station: RadioStation, date: LocalDate): Result<Program?> {
+        return runCatching {
+            val response = client.get("$API/v3/radio/programs/show/$date/$date/${station.channelId}/timestamp=0") {
+                expectSuccess = false
+            }
+            if (response.status.value == 400) return@runCatching null
+            check(response.status.value in 200..299) { "Program request failed: ${response.status}" }
+            val result = programJson.decodeFromString<ProgramResponse>(response.bodyAsText())
+            if (result.code != 200) return@runCatching null
+            val now = LocalDateTime.now()
+            result.programsList?.data?.asSequence()?.flatMap { it.programs.asSequence() }
+                ?.firstOrNull { program ->
+                    try {
+                        val start = LocalDateTime.parse(program.startTime, TIME_FMT)
+                        val end = LocalDateTime.parse(program.endTime, TIME_FMT)
+                        !now.isBefore(start) && now.isBefore(end)
+                    } catch (_: DateTimeParseException) {
+                        false
+                    }
+                }
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+        }
     }
 
     suspend fun fetchPlayUrl(station: RadioStation) : Result<String> {

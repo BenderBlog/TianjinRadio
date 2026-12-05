@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">TianjinRadio</string>
     <string name="screen_title">Tianjin Radio</string>
+    <string name="current_program">Now playing: %1$s</string>
     <string name="about_title">About this app</string>
     <string name="about_description">A third-party player for Tianjin Radio\n\nby BenderBlog Rodriguez 2026-12-05\n\nThis is an unofficial app!\n\nDeepSeek was used to reverse-engineer the Jinyun app. I wrote the UI and networking code; GPT wrote the ViewModel logic.</string>
     <string name="confirm">OK</string>

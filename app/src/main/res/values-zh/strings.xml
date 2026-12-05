@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">TianjinRadio</string>
     <string name="screen_title">天津广播</string>
+    <string name="current_program">正在播出：%1$s</string>
     <string name="about_title">关于本程序</string>
     <string name="about_description">第三方天津人民广播电台播放器\n\nby BenderBlog Rodriguez 2026-12-05\n\n本程序非官方程序！\n\n使用 Deepseek 逆向津云 APP，我自己写 UI 和网络代码，GPT 写的 ViewModel 业务代码</string>
     <string name="confirm">确认</string>

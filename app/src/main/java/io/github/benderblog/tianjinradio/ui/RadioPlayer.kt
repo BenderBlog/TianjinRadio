@@ -45,8 +45,9 @@ fun RadioPlayer(
             state.status == RadioPlaybackService.BUFFERING -> Text(stringResource(R.string.buffering))
             state.status == RadioPlaybackService.FAILED -> Text(stringResource(state.error ?: R.string.playback_failed))
             state.error != null -> Text(stringResource(state.error))
+            else -> state.program?.let { Text(stringResource(R.string.current_program, it)) }
         }
-        Row {
+        Row(modifier = Modifier.padding(top = 8.dp)) {
             IconButton(onClick = onPrevious, enabled = state.connected) {
                 Icon(skip_previous, contentDescription = stringResource(R.string.previous_station))
             }

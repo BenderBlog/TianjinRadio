@@ -27,6 +27,7 @@ data class RadioUiState(
     val status: String = RadioPlaybackService.PAUSED,
     val offline: Boolean = false,
     val error: Int? = null,
+    val program: String? = null,
 )
 
 class RadioStateViewModel(application: Application) : AndroidViewModel(application) {
@@ -122,6 +123,7 @@ class RadioStateViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(station = station ?: it.station,
                 status = extras.getString(RadioPlaybackService.STATUS) ?: RadioPlaybackService.PAUSED,
                 offline = extras.getBoolean(RadioPlaybackService.OFFLINE),
+                program = extras.getString(RadioPlaybackService.PROGRAM),
                 error = extras.getInt(RadioPlaybackService.ERROR).takeIf { id -> id != 0 })
         }
     }
