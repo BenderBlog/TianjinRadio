@@ -10,10 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.benderblog.tianjinradio.R
+import org.jetbrains.compose.resources.painterResource
+import io.github.benderblog.tianjinradio.resources.Res
+import io.github.benderblog.tianjinradio.resources.radio_dango
 
 @Composable
 fun RadioAboutDialog(onDismiss: () -> Unit) {
@@ -21,26 +21,26 @@ fun RadioAboutDialog(onDismiss: () -> Unit) {
     AlertDialog(
         icon = {
             Image(
-                painter = painterResource(R.drawable.radio_dango),
+                painter = painterResource(Res.drawable.radio_dango),
                 contentDescription = null,
                 modifier = Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)),
             )
         },
         title = {
-            Text(stringResource(R.string.about_title))
+            Text(radioText("about_title"))
         },
         text = {
-            Text(stringResource(R.string.about_description))
+            Text(radioText("about_description"))
         },
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.confirm))
+                Text(radioText("confirm"))
             }
         },
         dismissButton = {
             TextButton(onClick = { uriHandler.openUri("https://github.com/BenderBlog/TianjinRadio") }) {
-                Text(stringResource(R.string.view_on_github))
+                Text(radioText("view_on_github"))
             }
         },
     )

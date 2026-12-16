@@ -1,0 +1,64 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.jetbrains.compose)
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation(project(":shared"))
+    implementation(compose.desktop.currentOs)
+}
+
+compose.desktop {
+    application {
+        mainClass = "io.github.benderblog.tianjinradio.desktop.MainKt"
+        javaHome = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+            .get().metadata.installationPath.asFile.absolutePath
+        nativeDistributions {
+            packageName = "TianjinRadio"
+            packageVersion = "1.0.0"
+            includeAllModules = true
+            appResourcesRootDir.set(layout.buildDirectory.dir("nativeResources"))
+        }
+    }
+}
+
+val hostOs = System.getProperty("os.name")
+val isWindows = hostOs.startsWith("Windows")
+val isMac = hostOs.startsWith("Mac")
+val isLinux = hostOs.startsWith("Linux")
+val playerBinary = layout.buildDirectory.file(if (isWindows) "nativeResources/common/radio-player.exe" else "nativeResources/common/radio-player")
+val compilePlayer = tasks.register<Exec>("compileNativePlayer") {
+    val source = layout.projectDirectory.file(when {
+        isMac -> "src/macos/RadioPlayer.swift"
+        isWindows -> "src/windows/radio_player.cpp"
+        isLinux -> "src/linux/radio_player.c"
+        else -> error("Unsupported desktop system: $hostOs")
+    })
+    inputs.file(source)
+    outputs.file(playerBinary)
+    doFirst { outputs.files.singleFile.parentFile.mkdirs() }
+    when {
+        isMac -> commandLine("swiftc", source.asFile, "-o", playerBinary.get().asFile)
+        isLinux -> commandLine(
+            "sh", "-c", "exec cc \"\$1\" -o \"\$2\" \$(pkg-config --cflags --libs gstreamer-1.0)",
+            "sh", source.asFile, playerBinary.get().asFile,
+        )
+        isWindows -> commandLine(
+            "cl", "/nologo", "/EHsc", "/std:c++17", source.asFile,
+            "/Fe:${playerBinary.get().asFile.absolutePath}", "/Fo:${playerBinary.get().asFile.parent}/radio_player.obj",
+            "/link", "windowsapp.lib", "crypt32.lib",
+        )
+    }
+}
+tasks.withType<JavaExec>().configureEach {
+    if (name == "run") {
+        dependsOn(compilePlayer)
+        systemProperty("tianjin.player", playerBinary.get().asFile.absolutePath)
+    }
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(compilePlayer) }

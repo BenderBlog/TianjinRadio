@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.benderblog.tianjinradio.model.RadioStation
@@ -21,7 +20,7 @@ import io.github.benderblog.tianjinradio.model.tianjinRadioStations
 
 @Composable
 internal fun RadioStation.localizedName(): String =
-    if (nameResId == 0) name else stringResource(nameResId)
+    nameKey?.let { radioText(it) } ?: name
 
 @Composable
 fun RadioList(onStationClick: (RadioStation) -> Unit, modifier: Modifier = Modifier) {

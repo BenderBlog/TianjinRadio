@@ -27,7 +27,9 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.benderblog.tianjinradio.R
+import io.github.benderblog.tianjinradio.ui.radioTextId
 import io.github.benderblog.tianjinradio.model.RadioStation
+import io.github.benderblog.tianjinradio.model.PlaybackStatus
 import io.github.benderblog.tianjinradio.model.Program
 import io.github.benderblog.tianjinradio.model.tianjinRadioStations
 import io.github.benderblog.tianjinradio.repository.RadioApi
@@ -41,6 +43,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.LocalDate
+import kotlinx.datetime.toKotlinLocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -55,11 +58,11 @@ class RadioPlaybackService : MediaSessionService() {
         const val ERROR = "error"
         const val OFFLINE = "offline"
         const val PROGRAM = "program"
-        const val FETCHING = "fetching"
-        const val BUFFERING = "buffering"
-        const val PLAYING = "playing"
-        const val PAUSED = "paused"
-        const val FAILED = "failed"
+        const val FETCHING = PlaybackStatus.FETCHING
+        const val BUFFERING = PlaybackStatus.BUFFERING
+        const val PLAYING = PlaybackStatus.PLAYING
+        const val PAUSED = PlaybackStatus.PAUSED
+        const val FAILED = PlaybackStatus.FAILED
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -323,7 +326,7 @@ class RadioPlaybackService : MediaSessionService() {
         programJob = serviceScope.launch {
             while (true) {
                 val date = LocalDate.now()
-                val result = api.fetchCurrentProgram(station, date)
+                val result = api.fetchCurrentProgram(station, date.toKotlinLocalDate())
                 if (station.channelId != currentStation.channelId) return@launch
                 if (date != LocalDate.now()) {
                     currentProgram = null
@@ -360,7 +363,7 @@ class RadioPlaybackService : MediaSessionService() {
     }
 
     private fun stationName(station: RadioStation): String =
-        if (station.nameResId == 0) station.name else getString(station.nameResId)
+        station.nameKey?.let { getString(radioTextId(it)) } ?: station.name
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)

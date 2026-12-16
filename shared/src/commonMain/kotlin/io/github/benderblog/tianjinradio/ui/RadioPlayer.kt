@@ -13,16 +13,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.benderblog.tianjinradio.ui.icon.pause
 import io.github.benderblog.tianjinradio.ui.icon.play_arrow
 import io.github.benderblog.tianjinradio.ui.icon.skip_next
 import io.github.benderblog.tianjinradio.ui.icon.skip_previous
-import io.github.benderblog.tianjinradio.R
-import io.github.benderblog.tianjinradio.service.RadioPlaybackService
-import io.github.benderblog.tianjinradio.viewmodel.RadioUiState
+import io.github.benderblog.tianjinradio.model.PlaybackStatus
+import io.github.benderblog.tianjinradio.model.RadioUiState
 
 @Composable
 fun RadioPlayer(
@@ -40,23 +38,23 @@ fun RadioPlayer(
         )
         Text(stationName, modifier = Modifier.padding(vertical = 16.dp))
         when {
-            state.offline -> Text(stringResource(R.string.network_disconnected))
-            state.status == RadioPlaybackService.FETCHING -> Text(stringResource(R.string.fetching_play_url))
-            state.status == RadioPlaybackService.BUFFERING -> Text(stringResource(R.string.buffering))
-            state.status == RadioPlaybackService.FAILED -> Text(stringResource(state.error ?: R.string.playback_failed))
-            state.error != null -> Text(stringResource(state.error))
-            else -> state.program?.let { Text(stringResource(R.string.current_program, it)) }
+            state.offline -> Text(radioText("network_disconnected"))
+            state.status == PlaybackStatus.FETCHING -> Text(radioText("fetching_play_url"))
+            state.status == PlaybackStatus.BUFFERING -> Text(radioText("buffering"))
+            state.status == PlaybackStatus.FAILED -> Text(radioText(state.error ?: "playback_failed"))
+            state.error != null -> Text(radioText(state.error))
+            else -> state.program?.let { Text(radioText("current_program", it)) }
         }
         Row(modifier = Modifier.padding(top = 8.dp)) {
             IconButton(onClick = onPrevious, enabled = state.connected) {
-                Icon(skip_previous, contentDescription = stringResource(R.string.previous_station))
+                Icon(skip_previous, contentDescription = radioText("previous_station"))
             }
             IconButton(onClick = onToggle, enabled = state.connected && !state.offline) {
                 Icon(if (state.playWhenReady) pause else play_arrow,
-                    contentDescription = stringResource(if (state.playWhenReady) R.string.pause else R.string.play))
+                    contentDescription = radioText(if (state.playWhenReady) "pause" else "play"))
             }
             IconButton(onClick = onNext, enabled = state.connected) {
-                Icon(skip_next, contentDescription = stringResource(R.string.next_station))
+                Icon(skip_next, contentDescription = radioText("next_station"))
             }
         }
     }

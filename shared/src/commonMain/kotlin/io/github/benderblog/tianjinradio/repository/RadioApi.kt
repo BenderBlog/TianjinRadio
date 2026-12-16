@@ -16,14 +16,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.security.KeyFactory
-import java.security.spec.X509EncodedKeySpec
-import java.time.format.DateTimeFormatter
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.format.DateTimeParseException
-import javax.crypto.Cipher
-import javax.crypto.spec.SecretKeySpec
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.encoding.Base64
 import kotlin.random.Random
@@ -49,7 +46,6 @@ class RadioApi() {
                 headers.appendIfNameAbsent("User-Agent", "okhttp/3.11.0")
             }
         }
-        private val TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
         private val programJson = Json {
             ignoreUnknownKeys = true
             isLenient = true
@@ -66,14 +62,14 @@ class RadioApi() {
             check(response.status.value in 200..299) { "Program request failed: ${response.status}" }
             val result = programJson.decodeFromString<ProgramResponse>(response.bodyAsText())
             if (result.code != 200) return@runCatching null
-            val now = LocalDateTime.now()
+            val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
             result.programsList?.data?.asSequence()?.flatMap { it.programs.asSequence() }
                 ?.firstOrNull { program ->
                     try {
-                        val start = LocalDateTime.parse(program.startTime, TIME_FMT)
-                        val end = LocalDateTime.parse(program.endTime, TIME_FMT)
-                        !now.isBefore(start) && now.isBefore(end)
-                    } catch (_: DateTimeParseException) {
+                        val start = LocalDateTime.parse(program.startTime.replace(' ', 'T'))
+                        val end = LocalDateTime.parse(program.endTime.replace(' ', 'T'))
+                        now >= start && now < end
+                    } catch (_: IllegalArgumentException) {
                         false
                     }
                 }
@@ -97,20 +93,16 @@ class RadioApi() {
                     .filterNot { it.trimStart().startsWith("-----") }
                     .joinToString("")
             )
-            val pubKey = KeyFactory.getInstance("RSA")
-                .generatePublic(X509EncodedKeySpec(der))
 
             // Generate 3DES Key
             val desKeyHex = Random.nextBytes(4).toHexString()
 
             // Encrypt body
             val plain = "$PKG|$desKeyHex|${station.channelId}"
-            val rsaEncryptedData = Cipher.getInstance("RSA/ECB/PKCS1Padding").apply {
-                init(Cipher.ENCRYPT_MODE, pubKey)
-            }.doFinal(plain.toByteArray(Charsets.UTF_8))
-            val threeDESEncryptedData = Cipher.getInstance("DESede/ECB/PKCS5Padding").apply {
-                init(Cipher.ENCRYPT_MODE, SecretKeySpec(OUTER_KEY,"DESede"))
-            }.doFinal(Base64.encode(rsaEncryptedData).toByteArray(Charsets.UTF_8)).toHexString()
+            val rsaEncryptedData = encryptRsa(der, plain.encodeToByteArray())
+            val threeDESEncryptedData = encryptTripleDes(
+                OUTER_KEY, Base64.encode(rsaEncryptedData).encodeToByteArray()
+            ).toHexString()
             if (threeDESEncryptedData.length <= 4) {
                 throw IllegalStateException("It ain't right that encrypted data is below 4 len")
             }
@@ -141,15 +133,11 @@ class RadioApi() {
                 throw IllegalArgumentException("It ain't right, fetched Play URL encrypted data's length is smaller than 4")
             }
             val rotated = encryptedData.substring(len - 4) + encryptedData.substring(0, len - 4)
-            val inner = Cipher.getInstance("DESede/ECB/PKCS5Padding").apply {
-                init(Cipher.DECRYPT_MODE, SecretKeySpec(OUTER_KEY,"DESede"))
-            }.doFinal(rotated.hexToByteArray())
+            val inner = decryptTripleDes(OUTER_KEY, rotated.hexToByteArray())
             val innerHex = inner.decodeToString()
             val innerCiphertext = innerHex.hexToByteArray()
             val innerKey = "$desKeyHex$desKeyHex$desKeyHex".encodeToByteArray()
-            val url = Cipher.getInstance("DESede/ECB/PKCS5Padding").apply {
-                init(Cipher.DECRYPT_MODE, SecretKeySpec(innerKey,"DESede"))
-            }.doFinal(innerCiphertext)
+            val url = decryptTripleDes(innerKey, innerCiphertext)
 
             // Play URL
             url.decodeToString()

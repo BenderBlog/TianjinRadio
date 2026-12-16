@@ -12,23 +12,14 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.benderblog.tianjinradio.R
+import io.github.benderblog.tianjinradio.ui.radioTextKey
 import io.github.benderblog.tianjinradio.model.RadioStation
+import io.github.benderblog.tianjinradio.model.RadioUiState
 import io.github.benderblog.tianjinradio.model.tianjinRadioStations
 import io.github.benderblog.tianjinradio.service.RadioPlaybackService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-
-data class RadioUiState(
-    val station: RadioStation = tianjinRadioStations.first(),
-    val connected: Boolean = false,
-    val isPlaying: Boolean = false,
-    val playWhenReady: Boolean = false,
-    val status: String = RadioPlaybackService.PAUSED,
-    val offline: Boolean = false,
-    val error: Int? = null,
-    val program: String? = null,
-)
 
 class RadioStateViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(RadioUiState())
@@ -77,7 +68,7 @@ class RadioStateViewModel(application: Application) : AndroidViewModel(applicati
                 Log.w("RadioController", "Failed to connect to playback service", error)
                 controllerFuture = null
                 MediaController.releaseFuture(future)
-                _uiState.update { it.copy(connected = false, error = R.string.connection_failed) }
+                _uiState.update { it.copy(connected = false, error = "connection_failed") }
             }
         }, ContextCompat.getMainExecutor(context))
     }
@@ -124,7 +115,7 @@ class RadioStateViewModel(application: Application) : AndroidViewModel(applicati
                 status = extras.getString(RadioPlaybackService.STATUS) ?: RadioPlaybackService.PAUSED,
                 offline = extras.getBoolean(RadioPlaybackService.OFFLINE),
                 program = extras.getString(RadioPlaybackService.PROGRAM),
-                error = extras.getInt(RadioPlaybackService.ERROR).takeIf { id -> id != 0 })
+                error = extras.getInt(RadioPlaybackService.ERROR).takeIf { id -> id != 0 }?.let(::radioTextKey))
         }
     }
 
