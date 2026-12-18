@@ -16,6 +16,8 @@ import io.github.benderblog.tianjinradio.ui.radioTextKey
 import io.github.benderblog.tianjinradio.model.RadioStation
 import io.github.benderblog.tianjinradio.model.RadioUiState
 import io.github.benderblog.tianjinradio.model.tianjinRadioStations
+import io.github.benderblog.tianjinradio.model.tianjinTvStations
+import io.github.benderblog.tianjinradio.model.stationsFor
 import io.github.benderblog.tianjinradio.service.RadioPlaybackService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -101,13 +103,16 @@ class RadioStateViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun selectAdjacent(offset: Int) {
-        val index = tianjinRadioStations.indexOfFirst { it.channelId == _uiState.value.station.channelId }
+        val stations = stationsFor(_uiState.value.station.type)
+        val index = stations.indexOfFirst { it.channelId == _uiState.value.station.channelId }
         val nextIndex = index + offset
-        if (index >= 0 && nextIndex in tianjinRadioStations.indices) selectStation(tianjinRadioStations[nextIndex])
+        if (index >= 0 && nextIndex in stations.indices) selectStation(stations[nextIndex])
     }
 
+    fun videoPlayer(): Player? = controller
+
     private fun updateExtras(extras: Bundle) {
-        val station = tianjinRadioStations.firstOrNull {
+        val station = (tianjinRadioStations + tianjinTvStations).firstOrNull {
             it.channelId == extras.getString(RadioPlaybackService.STATION_ID)
         }
         _uiState.update {

@@ -16,26 +16,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.benderblog.tianjinradio.model.RadioStation
-import io.github.benderblog.tianjinradio.model.tianjinRadioStations
 
 @Composable
 internal fun RadioStation.localizedName(): String =
     nameKey?.let { radioText(it) } ?: name
 
 @Composable
-fun RadioList(onStationClick: (RadioStation) -> Unit, modifier: Modifier = Modifier) {
+fun RadioList(stations: List<RadioStation>, onStationClick: (RadioStation) -> Unit, modifier: Modifier = Modifier) {
     LazyColumn(modifier = modifier) {
-        items(tianjinRadioStations, key = { it.channelId }) { station ->
+        items(stations, key = { it.channelId }) { station ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clickable { onStationClick(station) }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                AsyncImage(
+                if (station.iconUrl.isNotEmpty()) AsyncImage(
                     model = station.iconUrl,
                     contentDescription = null,
                     modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
-                )
+                ) else Text("TV", modifier = Modifier.size(48.dp).padding(8.dp))
                 Text(station.localizedName(), modifier = Modifier.padding(start = 8.dp))
             }
         }

@@ -32,6 +32,7 @@ import io.github.benderblog.tianjinradio.model.RadioStation
 import io.github.benderblog.tianjinradio.model.PlaybackStatus
 import io.github.benderblog.tianjinradio.model.Program
 import io.github.benderblog.tianjinradio.model.tianjinRadioStations
+import io.github.benderblog.tianjinradio.model.tianjinTvStations
 import io.github.benderblog.tianjinradio.repository.RadioApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -188,7 +189,7 @@ class RadioPlaybackService : MediaSessionService() {
             if (controller.packageName != packageName || customCommand.customAction != SELECT_STATION) {
                 return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
             }
-            val station = tianjinRadioStations.firstOrNull { it.channelId == args.getString(STATION_ID) }
+            val station = (tianjinRadioStations + tianjinTvStations).firstOrNull { it.channelId == args.getString(STATION_ID) }
                 ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
             selectStation(station)
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))

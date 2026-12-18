@@ -4,6 +4,10 @@ import androidx.compose.runtime.Composable
 import io.github.benderblog.tianjinradio.resources.Res
 import io.github.benderblog.tianjinradio.resources.app_name
 import io.github.benderblog.tianjinradio.resources.screen_title
+import io.github.benderblog.tianjinradio.resources.radio
+import io.github.benderblog.tianjinradio.resources.television
+import io.github.benderblog.tianjinradio.resources.fullscreen
+import io.github.benderblog.tianjinradio.resources.exit_fullscreen
 import io.github.benderblog.tianjinradio.resources.current_program
 import io.github.benderblog.tianjinradio.resources.about_title
 import io.github.benderblog.tianjinradio.resources.about_description
@@ -42,6 +46,10 @@ internal fun radioText(key: String, vararg args: Any): String {
     val resource = when (key) {
         "app_name" -> Res.string.app_name
         "screen_title" -> Res.string.screen_title
+        "radio" -> Res.string.radio
+        "television" -> Res.string.television
+        "fullscreen" -> Res.string.fullscreen
+        "exit_fullscreen" -> Res.string.exit_fullscreen
         "current_program" -> Res.string.current_program
         "about_title" -> Res.string.about_title
         "about_description" -> Res.string.about_description

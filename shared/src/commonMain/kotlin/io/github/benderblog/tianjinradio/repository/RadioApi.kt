@@ -1,6 +1,7 @@
 package io.github.benderblog.tianjinradio.repository
 
 import io.github.benderblog.tianjinradio.model.RadioStation
+import io.github.benderblog.tianjinradio.model.ChannelType
 import io.github.benderblog.tianjinradio.model.Program
 import io.github.benderblog.tianjinradio.model.ProgramResponse
 import io.ktor.client.HttpClient
@@ -55,7 +56,8 @@ class RadioApi() {
 
     suspend fun fetchCurrentProgram(station: RadioStation, date: LocalDate): Result<Program?> {
         return runCatching {
-            val response = client.get("$API/v3/radio/programs/show/$date/$date/${station.channelId}/timestamp=0") {
+            val kind = if (station.type == ChannelType.TV) "tv" else "radio"
+            val response = client.get("$API/v3/$kind/programs/show/$date/$date/${station.channelId}/timestamp=0") {
                 expectSuccess = false
             }
             if (response.status.value == 400) return@runCatching null

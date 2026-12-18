@@ -41,6 +41,7 @@ kotlin {
             dependencies {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.ktor.client.engine.defaults)
+                implementation("org.openani.mediamp:mediamp-mpv:0.5.1")
             }
         }
     }

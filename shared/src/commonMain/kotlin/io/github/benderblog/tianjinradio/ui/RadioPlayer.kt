@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,8 +22,10 @@ import io.github.benderblog.tianjinradio.ui.icon.pause
 import io.github.benderblog.tianjinradio.ui.icon.play_arrow
 import io.github.benderblog.tianjinradio.ui.icon.skip_next
 import io.github.benderblog.tianjinradio.ui.icon.skip_previous
+import io.github.benderblog.tianjinradio.ui.icon.fullscreen
 import io.github.benderblog.tianjinradio.model.PlaybackStatus
 import io.github.benderblog.tianjinradio.model.RadioUiState
+import io.github.benderblog.tianjinradio.model.ChannelType
 
 @Composable
 fun RadioPlayer(
@@ -28,10 +33,14 @@ fun RadioPlayer(
     onToggle: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onFullscreen: () -> Unit,
+    video: @Composable (Modifier) -> Unit,
 ) {
     val stationName = state.station.localizedName()
     Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        AsyncImage(
+        if (state.station.type == ChannelType.TV) {
+            video(Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(16f / 9f))
+        } else AsyncImage(
             model = state.station.iconUrl,
             contentDescription = stationName,
             modifier = Modifier.size(200.dp).clip(RoundedCornerShape(48.dp)),
@@ -55,6 +64,11 @@ fun RadioPlayer(
             }
             IconButton(onClick = onNext, enabled = state.connected) {
                 Icon(skip_next, contentDescription = radioText("next_station"))
+            }
+            if (state.station.type == ChannelType.TV) {
+                IconButton(onClick = onFullscreen) {
+                    Icon(fullscreen, contentDescription = radioText("fullscreen"))
+                }
             }
         }
     }

@@ -2,12 +2,32 @@ package io.github.benderblog.tianjinradio.model
 
 import kotlin.collections.listOf
 
+enum class ChannelType { RADIO, TV }
+
 data class RadioStation(
     val name: String,
     val channelId: String,
     val iconUrl: String,
     val nameKey: String? = null,
+    val type: ChannelType = ChannelType.RADIO,
 )
+
+val tianjinTvStations = listOf(
+    RadioStation("天津卫视", "30001110000000000000000000000698", "https://s1.wisetv.com.cn/pic/1000/4110/0000/0000/0000/0000/1069/OfHIHHnTFSsmAikGwseXnZaxxCvXqUv1944.jpg", type = ChannelType.TV),
+    RadioStation("天津新闻", "30001110000000000000000000000699", "https://s1.wisetv.com.cn/pic/1000/4110/0000/0000/0000/0000/0410/WvuEgggwHhWXiGlfnKoTgtVFHMpVySd5253.jpg", type = ChannelType.TV),
+    RadioStation("天津文艺", "30001110000000000000000000000700", "https://s1.wisetv.com.cn/pic/1000/4110/0000/0000/0000/0000/0410/vByNddWwTgIGaVocsVmWWuCXXiwFBrR5260.jpg", type = ChannelType.TV),
+    RadioStation("天津影视", "30001110000000000000000000000701", "https://s1.wisetv.com.cn/pic/1000/4110/0000/0000/0000/0000/0410/BTshVVIHWWZVQCmUuSivILNOKhwORvI5270.jpg", type = ChannelType.TV),
+    RadioStation("天津都市", "30001110000000000000000000000702", "https://s1.wisetv.com.cn/pic/1000/4110/0000/0000/0000/0000/0410/TxPcssZTvIKCjNirynaBZhlfZVHirtV5274.jpg", type = ChannelType.TV),
+    RadioStation("天津体育", "30001110000000000000000000000692", "https://s1.wisetv.com.cn/pic/1000/4110/0000/0000/0000/0000/0410/WvuEgggwHhWXiGlfnKoTgtVFHMpVyUm5276.jpg", type = ChannelType.TV),
+    RadioStation("天津教育", "30001110000000000000000000000693", "https://s1.wisetv.com.cn/pic/1000/4110/0000/0000/0000/0000/0573/loUWffvGCWBMhbtefFuNvwYQdrUHbFt3564.png", type = ChannelType.TV),
+    RadioStation("三佳购物", "30001110000000000000000000000697", "https://s1.wisetv.com.cn/pic/1000/4110/0000/0000/0000/0000/0410/TxPcssZTvIKCjNirynaBZhlfZVHirvY5290.jpg", type = ChannelType.TV),
+    RadioStation("天津卫视 4K", "30001110000000000000000000002842", "https://s1.wisetv.com.cn/pic/1000/4110/0000/0000/0000/0000/1069/OfHIHHnTFSsmAikGwseXnZaxxCvXqUv1944.jpg", type = ChannelType.TV),
+)
+
+fun stationsFor(type: ChannelType): List<RadioStation> = when (type) {
+    ChannelType.RADIO -> tianjinRadioStations
+    ChannelType.TV -> tianjinTvStations
+}
 
 val tianjinRadioStations = listOf(
     RadioStation(

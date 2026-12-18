@@ -11,6 +11,19 @@ kotlin {
 dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
+    val os = System.getProperty("os.name").lowercase()
+    val arch = System.getProperty("os.arch").lowercase()
+    val arm = arch == "aarch64" || arch == "arm64"
+    val x64 = arch == "x86_64" || arch == "amd64"
+    val platform = when {
+        os.startsWith("mac") && arm -> "macos-arm64"
+        os.startsWith("mac") && x64 -> "macos-x64"
+        os.startsWith("windows") && arm -> "windows-arm64"
+        os.startsWith("windows") && x64 -> "windows-x64"
+        os.startsWith("linux") && x64 -> "linux-x64"
+        else -> error("Unsupported mpv platform: $os $arch")
+    }
+    runtimeOnly("org.openani.mediamp:mediamp-mpv-runtime-$platform:0.5.1")
 }
 
 compose.desktop {
