@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.content.Context
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
@@ -18,6 +19,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.Builder
 import androidx.media3.session.MediaSessionService
@@ -29,6 +33,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import io.github.benderblog.tianjinradio.R
 import io.github.benderblog.tianjinradio.ui.radioTextId
 import io.github.benderblog.tianjinradio.model.RadioStation
+import io.github.benderblog.tianjinradio.model.ChannelType
 import io.github.benderblog.tianjinradio.model.PlaybackStatus
 import io.github.benderblog.tianjinradio.model.Program
 import io.github.benderblog.tianjinradio.model.tianjinRadioStations
@@ -54,6 +59,11 @@ import kotlin.time.Duration.Companion.milliseconds
 class RadioPlaybackService : MediaSessionService() {
     companion object {
         const val SELECT_STATION = "io.github.benderblog.tianjinradio.SELECT_STATION"
+        const val TOGGLE_SPEECH = "io.github.benderblog.tianjinradio.TOGGLE_SPEECH"
+        const val SPEECH_ENABLED = "speech_enabled"
+        const val SPEECH_STATUS = "speech_status"
+        const val SPEECH_TEXT = "speech_text"
+        const val SPEECH_PROGRESS = "speech_progress"
         const val STATION_ID = "station_id"
         const val STATUS = "status"
         const val ERROR = "error"
@@ -69,6 +79,14 @@ class RadioPlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val api = RadioApi()
     private val selectCommand = SessionCommand(SELECT_STATION, Bundle.EMPTY)
+    private val speechCommand = SessionCommand(TOGGLE_SPEECH, Bundle.EMPTY)
+    private lateinit var speech: RadioSpeech
+    private val audioTap = RadioAudioTap { samples, rate -> speech.accept(samples, rate) }
+    private var speechEnabled = false
+    private var speechRunning = false
+    private var speechStatus: String? = null
+    private var speechText: String? = null
+    private var speechProgress = 0
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
     private var currentStation: RadioStation = tianjinRadioStations.first()
@@ -139,6 +157,7 @@ class RadioPlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updateSpeech()
             if (isPlaying) {
                 watchdogJob?.cancel()
                 watchdogJob = null
@@ -146,7 +165,7 @@ class RadioPlaybackService : MediaSessionService() {
                 status = PLAYING
                 message = null
                 publishState()
-            }
+            } else publishState()
         }
 
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
@@ -174,7 +193,7 @@ class RadioPlaybackService : MediaSessionService() {
             val builder = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
             if (controller.packageName == packageName) {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                    .buildUpon().add(selectCommand).build()
+                    .buildUpon().add(selectCommand).add(speechCommand).build()
                 builder.setAvailableSessionCommands(commands)
             }
             return Futures.immediateFuture(builder.build())
@@ -186,9 +205,17 @@ class RadioPlaybackService : MediaSessionService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
-            if (controller.packageName != packageName || customCommand.customAction != SELECT_STATION) {
+            if (controller.packageName != packageName) {
                 return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
             }
+            if (customCommand.customAction == TOGGLE_SPEECH) {
+                if (currentStation.type != ChannelType.RADIO) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                speechEnabled = !speechEnabled
+                updateSpeech()
+                publishState()
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            if (customCommand.customAction != SELECT_STATION) return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
             val station = (tianjinRadioStations + tianjinTvStations).firstOrNull { it.channelId == args.getString(STATION_ID) }
                 ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
             selectStation(station)
@@ -198,7 +225,19 @@ class RadioPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        player = ExoPlayer.Builder(this).build().apply {
+        speech = RadioSpeech(filesDir.resolve("speech-model"), serviceScope) { newStatus, text, progress ->
+            speechStatus = newStatus
+            if (text != null) speechText = text
+            speechProgress = progress
+            audioTap.enabled = newStatus == "listening" && speechEnabled && player.isPlaying
+            publishState()
+        }
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParameters: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(audioTap))
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters).build()
+        }
+        player = ExoPlayer.Builder(this, renderers).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -219,6 +258,8 @@ class RadioPlaybackService : MediaSessionService() {
 
     private fun selectStation(station: RadioStation) {
         cancelAttempt()
+        stopSpeech()
+        if (station.type == ChannelType.TV) speechEnabled = false
         currentStation = station
         currentProgram = null
         startProgramUpdates()
@@ -316,7 +357,30 @@ class RadioPlaybackService : MediaSessionService() {
             putInt(ERROR, message ?: 0)
             putBoolean(OFFLINE, offline)
             putString(PROGRAM, currentProgram?.text)
+            putBoolean(SPEECH_ENABLED, speechEnabled)
+            putString(SPEECH_STATUS, speechStatus)
+            putString(SPEECH_TEXT, speechText)
+            putInt(SPEECH_PROGRESS, speechProgress)
         }
+    }
+
+    private fun updateSpeech() {
+        if (speechEnabled && currentStation.type == ChannelType.RADIO && player.isPlaying) {
+            if (!speechRunning) {
+                speechRunning = true
+                speechText = null
+                speech.start()
+            }
+        } else stopSpeech()
+    }
+
+    private fun stopSpeech() {
+        audioTap.enabled = false
+        if (speechRunning) speech.stop()
+        speechRunning = false
+        speechStatus = null
+        speechText = null
+        speechProgress = 0
     }
 
     private fun startProgramUpdates() {
@@ -377,6 +441,7 @@ class RadioPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        stopSpeech()
         cancelAttempt()
         programJob?.cancel()
         programBoundaryJob?.cancel()

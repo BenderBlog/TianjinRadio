@@ -12,11 +12,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import io.github.benderblog.tianjinradio.ui.icon.pause
 import io.github.benderblog.tianjinradio.ui.icon.play_arrow
@@ -34,6 +36,7 @@ fun RadioPlayer(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onFullscreen: () -> Unit,
+    onToggleSpeech: () -> Unit,
     video: @Composable (Modifier) -> Unit,
 ) {
     val stationName = state.station.localizedName()
@@ -53,6 +56,19 @@ fun RadioPlayer(
             state.status == PlaybackStatus.FAILED -> Text(radioText(state.error ?: "playback_failed"))
             state.error != null -> Text(radioText(state.error))
             else -> state.program?.let { Text(radioText("current_program", it)) }
+        }
+        if (state.station.type == ChannelType.RADIO && state.speechAvailable) {
+            TextButton(onClick = onToggleSpeech, enabled = state.connected) {
+                Text(radioText(if (state.speechEnabled) "speech_disable" else "speech_enable"))
+            }
+            if (state.speechEnabled) {
+                when (state.speechStatus) {
+                    "downloading" -> Text(radioText("speech_downloading", state.speechProgress))
+                    "error" -> Text(radioText("speech_error"))
+                    "listening" -> Text(state.speechText ?: radioText("speech_listening"), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    else -> Text(radioText("speech_paused"))
+                }
+            }
         }
         Row(modifier = Modifier.padding(top = 8.dp)) {
             IconButton(onClick = onPrevious, enabled = state.connected) {

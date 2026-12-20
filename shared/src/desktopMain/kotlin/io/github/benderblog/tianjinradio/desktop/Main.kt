@@ -1,6 +1,8 @@
 package io.github.benderblog.tianjinradio.desktop
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -11,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -56,12 +59,15 @@ fun main() = application {
             RadioView(
                 state = state,
                 onToggle = controller::toggle,
+                onToggleSpeech = controller::toggleSpeech,
                 onPrevious = { controller.selectAdjacent(-1) },
                 onNext = { controller.selectAdjacent(1) },
                 onStationClick = controller::select,
                 isFullscreen = isFullscreen,
                 onFullscreenChange = ::setFullscreen,
-                video = { modifier -> videoPlayer?.let { MpvMediampPlayerSurface(it, modifier) } },
+                video = { modifier ->
+                    Box(modifier) { videoPlayer?.let { MpvMediampPlayerSurface(it, Modifier.fillMaxSize()) } }
+                },
             )
         }
     }

@@ -17,4 +17,9 @@ data class RadioUiState(
     val offline: Boolean = false,
     val error: String? = null,
     val program: String? = null,
+    val speechAvailable: Boolean = false,
+    val speechEnabled: Boolean = false,
+    val speechStatus: String? = null,
+    val speechText: String? = null,
+    val speechProgress: Int = 0,
 )

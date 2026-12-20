@@ -29,6 +29,7 @@ class RadioStateViewModel(application: Application) : AndroidViewModel(applicati
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private val selectCommand = SessionCommand(RadioPlaybackService.SELECT_STATION, Bundle.EMPTY)
+    private val speechCommand = SessionCommand(RadioPlaybackService.TOGGLE_SPEECH, Bundle.EMPTY)
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -102,6 +103,10 @@ class RadioStateViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun toggleSpeech() {
+        controller?.sendCustomCommand(speechCommand, Bundle.EMPTY)
+    }
+
     fun selectAdjacent(offset: Int) {
         val stations = stationsFor(_uiState.value.station.type)
         val index = stations.indexOfFirst { it.channelId == _uiState.value.station.channelId }
@@ -120,6 +125,11 @@ class RadioStateViewModel(application: Application) : AndroidViewModel(applicati
                 status = extras.getString(RadioPlaybackService.STATUS) ?: RadioPlaybackService.PAUSED,
                 offline = extras.getBoolean(RadioPlaybackService.OFFLINE),
                 program = extras.getString(RadioPlaybackService.PROGRAM),
+                speechAvailable = true,
+                speechEnabled = extras.getBoolean(RadioPlaybackService.SPEECH_ENABLED),
+                speechStatus = extras.getString(RadioPlaybackService.SPEECH_STATUS),
+                speechText = extras.getString(RadioPlaybackService.SPEECH_TEXT),
+                speechProgress = extras.getInt(RadioPlaybackService.SPEECH_PROGRESS),
                 error = extras.getInt(RadioPlaybackService.ERROR).takeIf { id -> id != 0 }?.let(::radioTextKey))
         }
     }

@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
                 RadioView(
                     state = state,
                     onToggle = viewModel::togglePlayback,
+                    onToggleSpeech = viewModel::toggleSpeech,
                     onPrevious = { viewModel.selectAdjacent(-1) },
                     onNext = { viewModel.selectAdjacent(1) },
                     onStationClick = viewModel::selectStation,

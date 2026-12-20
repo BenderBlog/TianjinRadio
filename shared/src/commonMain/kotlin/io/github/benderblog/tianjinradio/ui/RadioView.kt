@@ -42,6 +42,7 @@ fun RadioView(
     onToggle: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onToggleSpeech: () -> Unit,
     onStationClick: (RadioStation) -> Unit,
     isFullscreen: Boolean,
     onFullscreenChange: (Boolean) -> Unit,
@@ -77,7 +78,7 @@ fun RadioView(
         )
     }) { paddingValues ->
         Column(modifier = Modifier.padding(paddingValues), horizontalAlignment = Alignment.CenterHorizontally) {
-            RadioPlayer(state, onToggle, onPrevious, onNext, { onFullscreenChange(true) }, video)
+            RadioPlayer(state, onToggle, onPrevious, onNext, { onFullscreenChange(true) }, onToggleSpeech, video)
             HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
             TabRow(selectedTabIndex = selectedType.ordinal) {
                 ChannelType.entries.forEach { type ->

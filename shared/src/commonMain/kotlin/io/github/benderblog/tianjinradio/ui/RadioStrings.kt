@@ -27,6 +27,12 @@ import io.github.benderblog.tianjinradio.resources.previous_station
 import io.github.benderblog.tianjinradio.resources.next_station
 import io.github.benderblog.tianjinradio.resources.play
 import io.github.benderblog.tianjinradio.resources.pause
+import io.github.benderblog.tianjinradio.resources.speech_enable
+import io.github.benderblog.tianjinradio.resources.speech_disable
+import io.github.benderblog.tianjinradio.resources.speech_downloading
+import io.github.benderblog.tianjinradio.resources.speech_error
+import io.github.benderblog.tianjinradio.resources.speech_listening
+import io.github.benderblog.tianjinradio.resources.speech_paused
 import io.github.benderblog.tianjinradio.resources.station_xiangsheng
 import io.github.benderblog.tianjinradio.resources.station_news
 import io.github.benderblog.tianjinradio.resources.station_traffic
@@ -69,6 +75,12 @@ internal fun radioText(key: String, vararg args: Any): String {
         "next_station" -> Res.string.next_station
         "play" -> Res.string.play
         "pause" -> Res.string.pause
+        "speech_enable" -> Res.string.speech_enable
+        "speech_disable" -> Res.string.speech_disable
+        "speech_downloading" -> Res.string.speech_downloading
+        "speech_error" -> Res.string.speech_error
+        "speech_listening" -> Res.string.speech_listening
+        "speech_paused" -> Res.string.speech_paused
         "station_xiangsheng" -> Res.string.station_xiangsheng
         "station_news" -> Res.string.station_news
         "station_traffic" -> Res.string.station_traffic

@@ -40,6 +40,8 @@ import java.util.concurrent.Executors
 
 class DesktopRadioController : Closeable {
     private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val isMac = System.getProperty("os.name").startsWith("Mac")
+    private val videoDispatcher = if (isMac) dispatcher else Dispatchers.Main.immediate
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val api = RadioApi()
     private val mutableState = MutableStateFlow(RadioUiState())
@@ -51,18 +53,25 @@ class DesktopRadioController : Closeable {
     private var wantsPlayback = false
     private var retries = 0
     private val selectionMutex = Mutex()
-    private val player = runCatching {
-        NativePlayer(scope) { event -> scope.launch {
+    private var speechRunning = false
+    private val speech: DesktopSpeech = DesktopSpeech(scope) { status, text, progress, id ->
+        val previousStatus = state.value.speechStatus
+        mutableState.update { it.copy(speechStatus = status, speechText = text ?: it.speechText, speechProgress = progress) }
+        if (status == "listening" && previousStatus != "listening") runCatching { player?.speech(id) }
+        if (status == "error") runCatching { player?.stopSpeech() }
+    }
+    private val player: NativePlayer? = runCatching {
+        NativePlayer(scope, { event -> scope.launch {
             if (state.value.station.type == ChannelType.RADIO) onPlayerEvent(event)
-        } }
+        } }, speech::accept)
     }.getOrNull()
     private val mutableVideoPlayer = MutableStateFlow<MpvMediampPlayer?>(null)
     val videoPlayer = mutableVideoPlayer.asStateFlow()
 
     private suspend fun ensureVideoPlayer(): MpvMediampPlayer {
         mutableVideoPlayer.value?.let { return it }
-        val video = withContext(Dispatchers.Main.immediate) {
-            MpvMediampPlayer(Any(), scope.coroutineContext)
+        val video = withContext(videoDispatcher) {
+            MpvMediampPlayer(Any(), scope.coroutineContext, mainDispatcher = videoDispatcher)
         }
         mutableVideoPlayer.value = video
         scope.launch {
@@ -85,38 +94,47 @@ class DesktopRadioController : Closeable {
 
     private suspend fun stopVideo() {
         mutableVideoPlayer.value?.let { video ->
-            withContext(Dispatchers.Main.immediate) { video.stopPlayback() }
+            withContext(videoDispatcher) { video.stopPlayback() }
         }
     }
 
+    private suspend fun prepareVideo(): Boolean {
+        try {
+            ensureVideoPlayer()
+            return true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: LinkageError) {
+            wantsPlayback = false
+        } catch (_: Exception) {
+            wantsPlayback = false
+        }
+        mutableState.update { it.copy(error = "connection_failed", status = PlaybackStatus.FAILED, playWhenReady = false) }
+        return false
+    }
+
     init {
-        mutableState.update { it.copy(connected = player != null, error = if (player == null) "connection_failed" else null) }
+        val os = System.getProperty("os.name")
+        val speechAvailable = os.startsWith("Linux") || os.startsWith("Windows") || (os.startsWith("Mac") &&
+            (System.getProperty("os.version").substringBefore('.').toIntOrNull() ?: 0) >= 27)
+        mutableState.update { it.copy(connected = player != null, speechAvailable = speechAvailable, error = if (player == null) "connection_failed" else null) }
         updateProgram()
     }
 
     fun select(station: RadioStation) = scope.launch { selectionMutex.withLock {
-        if (station.type == ChannelType.TV) {
-            try {
-                ensureVideoPlayer()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: LinkageError) {
-                mutableState.update { it.copy(error = "connection_failed", status = PlaybackStatus.FAILED) }
-                return@launch
-            } catch (_: Exception) {
-                mutableState.update { it.copy(error = "connection_failed", status = PlaybackStatus.FAILED) }
-                return@launch
-            }
-        }
         request?.cancel()
         watchdog?.cancel()
+        stopSpeech()
         wantsPlayback = false
         player?.pause()
         stopVideo()
         wantsPlayback = player != null
         retries = 0
-        mutableState.update { it.copy(station = station, program = null, error = null, playWhenReady = wantsPlayback) }
+        mutableState.update { it.copy(station = station, program = null, error = null, playWhenReady = wantsPlayback,
+            isPlaying = false, status = if (wantsPlayback) PlaybackStatus.FETCHING else PlaybackStatus.PAUSED,
+            speechEnabled = it.speechEnabled && station.type == ChannelType.RADIO) }
         updateProgram()
+        if (station.type == ChannelType.TV && wantsPlayback && !prepareVideo()) return@launch
         if (wantsPlayback) fetchAndPlay()
     } }
 
@@ -129,6 +147,7 @@ class DesktopRadioController : Closeable {
     fun toggle() {
         scope.launch {
             if (wantsPlayback) {
+                stopSpeech()
                 wantsPlayback = false
                 request?.cancel()
                 watchdog?.cancel()
@@ -138,10 +157,33 @@ class DesktopRadioController : Closeable {
             } else if (player != null) {
                 wantsPlayback = true
                 retries = 0
-                mutableState.update { it.copy(playWhenReady = true, error = null) }
+                mutableState.update { it.copy(playWhenReady = true, error = null, status = PlaybackStatus.FETCHING) }
+                if (state.value.station.type == ChannelType.TV && !prepareVideo()) return@launch
                 fetchAndPlay()
             }
         }
+    }
+
+    fun toggleSpeech() = scope.launch {
+        if (state.value.station.type != ChannelType.RADIO || !state.value.speechAvailable) return@launch
+        val enabled = !state.value.speechEnabled
+        mutableState.update { it.copy(speechEnabled = enabled) }
+        if (enabled && state.value.isPlaying) startSpeech() else stopSpeech()
+    }
+
+    private fun startSpeech() {
+        if (speechRunning || !state.value.speechEnabled || state.value.station.type != ChannelType.RADIO) return
+        speechRunning = true
+        speech.start()
+    }
+
+    private fun stopSpeech() {
+        if (speechRunning) {
+            runCatching { player?.stopSpeech() }
+            speech.stop()
+        }
+        speechRunning = false
+        mutableState.update { it.copy(speechStatus = null, speechText = null, speechProgress = 0) }
     }
 
     private fun fetchAndPlay() {
@@ -179,11 +221,14 @@ class DesktopRadioController : Closeable {
                 watchdog?.cancel()
                 retries = 0
                 mutableState.update { it.copy(status = PlaybackStatus.PLAYING, isPlaying = true, error = null) }
+                startSpeech()
             }
             "buffering" -> if (wantsPlayback) mutableState.update { it.copy(status = PlaybackStatus.BUFFERING, isPlaying = false) }
             "paused" -> if (!wantsPlayback) mutableState.update { it.copy(status = PlaybackStatus.PAUSED, isPlaying = false) }
             "error" -> if (wantsPlayback) fail("playback_failed")
+            "speech_error" -> mutableState.update { it.copy(speechStatus = "error") }
             "disconnected" -> {
+                stopSpeech()
                 wantsPlayback = false
                 request?.cancel()
                 watchdog?.cancel()
@@ -201,6 +246,7 @@ class DesktopRadioController : Closeable {
             request = scope.launch { delay(1_000); fetchAndPlay() }
         } else {
             wantsPlayback = false
+            stopSpeech()
             player?.pause()
             stopVideo()
             mutableState.update { it.copy(status = PlaybackStatus.FAILED, isPlaying = false, playWhenReady = false, error = reason) }
@@ -247,9 +293,13 @@ class DesktopRadioController : Closeable {
     }
 
     override fun close() {
-        mutableVideoPlayer.value?.close()
-        player?.close()
-        scope.cancel()
-        dispatcher.close()
+        fun closePlayers() {
+            stopSpeech()
+            mutableVideoPlayer.value?.close()
+            player?.close()
+            scope.cancel()
+            dispatcher.close()
+        }
+        if (isMac) scope.launch { closePlayers() } else closePlayers()
     }
 }

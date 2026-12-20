@@ -24,6 +24,14 @@ dependencies {
         else -> error("Unsupported mpv platform: $os $arch")
     }
     runtimeOnly("org.openani.mediamp:mediamp-mpv-runtime-$platform:0.5.1")
+    val speechPlatform = when (platform) {
+        "macos-arm64" -> "osx-aarch64"
+        "macos-x64" -> "osx-x64"
+        "windows-arm64" -> "win-arm64"
+        "windows-x64" -> "win-x64"
+        else -> "linux-x64"
+    }
+    runtimeOnly("com.github.k2-fsa.sherpa-onnx:sherpa-onnx-native-lib-$speechPlatform:v1.13.5")
 }
 
 compose.desktop {
@@ -64,7 +72,7 @@ val compilePlayer = tasks.register<Exec>("compileNativePlayer") {
         isWindows -> commandLine(
             "cl", "/nologo", "/EHsc", "/std:c++17", source.asFile,
             "/Fe:${playerBinary.get().asFile.absolutePath}", "/Fo:${playerBinary.get().asFile.parent}/radio_player.obj",
-            "/link", "windowsapp.lib", "crypt32.lib",
+            "/link", "windowsapp.lib", "crypt32.lib", "mmdevapi.lib", "ole32.lib",
         )
     }
 }

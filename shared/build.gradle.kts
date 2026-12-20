@@ -42,6 +42,7 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.ktor.client.engine.defaults)
                 implementation("org.openani.mediamp:mediamp-mpv:0.5.1")
+                implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx-jvm:v1.13.5")
             }
         }
     }

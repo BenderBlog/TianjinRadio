@@ -24,6 +24,12 @@
     <string name="next_station">Next station</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
+    <string name="speech_enable">Enable live captions</string>
+    <string name="speech_disable">Disable live captions</string>
+    <string name="speech_downloading">Downloading speech model: %1$d%%</string>
+    <string name="speech_error">Speech recognition failed. Turn captions off and on to retry.</string>
+    <string name="speech_listening">Listening…</string>
+    <string name="speech_paused">Captions paused</string>
     <string name="station_xiangsheng">Xiangsheng Radio</string>
     <string name="station_news">News Radio</string>
     <string name="station_traffic">Traffic Radio</string>

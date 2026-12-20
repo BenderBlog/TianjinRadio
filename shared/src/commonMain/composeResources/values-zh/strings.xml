@@ -24,6 +24,12 @@
     <string name="next_station">下一个电台</string>
     <string name="play">播放</string>
     <string name="pause">暂停</string>
+    <string name="speech_enable">开启实时字幕</string>
+    <string name="speech_disable">关闭实时字幕</string>
+    <string name="speech_downloading">正在下载语音模型：%1$d%%</string>
+    <string name="speech_error">语音识别失败，请关闭字幕后重新开启</string>
+    <string name="speech_listening">正在识别…</string>
+    <string name="speech_paused">字幕已暂停</string>
     <string name="station_xiangsheng">天津相声广播</string>
     <string name="station_news">天津新闻广播</string>
     <string name="station_traffic">天津交通广播</string>
